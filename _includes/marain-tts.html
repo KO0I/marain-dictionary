@@ -20,6 +20,7 @@
 .marain-speak-btn:hover { background: #3d3d46; }
 .marain-speak-btn:active { transform: scale(0.97); }
 .marain-speak-btn.speaking { background: #1f7a4d; border-color: #2ea36a; }
+.marain-speak-status { display: block; margin-top: 4px; font-size: 0.9em; }
 </style>
 <script>
 (function () {
@@ -37,16 +38,45 @@
 
   ready(function () {
 
-    /* ResponsiveVoice fallback loader (only fetched when needed) */
-    var rvRequested = false;
+    var rvReady = null;
     function ensureResponsiveVoice() {
-      if (RESPONSIVEVOICE_KEY === "" || typeof responsiveVoice !== "undefined") { return; }
-      if (!rvRequested) {
-        rvRequested = true;
-        var s = document.createElement("script");
-        s.src = "https://code.responsivevoice.org/responsivevoice.js?key=" + encodeURIComponent(RESPONSIVEVOICE_KEY);
-        document.body.appendChild(s);
-      }
+      if (rvReady) { return rvReady; }
+      rvReady = new Promise(function (resolve, reject) {
+        var script;
+        var timer = setTimeout(function () {
+          if (script) { script.remove(); }
+          reject(new Error("Speech service timed out"));
+        }, 15000);
+        function fail(error) {
+          clearTimeout(timer);
+          if (script) { script.remove(); }
+          reject(error);
+        }
+        function initialize() {
+          // The current SDK fetches its voice catalog before init resolves.
+          Promise.resolve().then(function () {
+            return window.responsiveVoice.init({
+              apiKey: RESPONSIVEVOICE_KEY,
+              defaultVoice: "Welsh Female"
+            });
+          }).then(function () {
+            clearTimeout(timer);
+            resolve(window.responsiveVoice);
+          }, fail);
+        }
+        if (window.responsiveVoice) { initialize(); }
+        else {
+          script = document.createElement("script");
+          script.src = "https://cdn.responsivevoice.org/sdk/latest/responsivevoice.js";
+          script.onload = initialize;
+          script.onerror = function () { fail(new Error("Speech service could not load")); };
+          document.body.appendChild(script);
+        }
+      }).catch(function (error) {
+        rvReady = null;
+        throw error;
+      });
+      return rvReady;
     }
 
     /* Local Welsh voice lookup (voices load asynchronously) */
@@ -57,7 +87,7 @@
     }
     if ("speechSynthesis" in window) {
       refreshVoices();
-      speechSynthesis.onvoiceschanged = refreshVoices;
+      speechSynthesis.addEventListener("voiceschanged", refreshVoices);
     }
     function welshVoice() {
       for (var i = 0; i < voices.length; i++) {
@@ -72,43 +102,54 @@
       btn.setAttribute("aria-pressed", on ? "true" : "false");
     }
 
-    function speakWithLocalVoice(btn, text) {
-      var u = new SpeechSynthesisUtterance(text);
-      var v = welshVoice();
-      if (v) { u.voice = v; }
-      u.lang = "cy-GB";
-      u.rate = 0.9;
-      u.onend = function () { markSpeaking(btn, false); };
-      u.onerror = function () { markSpeaking(btn, false); };
-      speechSynthesis.cancel();
-      speechSynthesis.speak(u);
-      markSpeaking(btn, true);
+    var active = null;
+    function finish(request, message) {
+      if (active !== request) { return; }
+      active = null;
+      clearTimeout(request.timer);
+      markSpeaking(request.button, false);
+      request.button.setAttribute("aria-busy", "false");
+      request.button.textContent = "🔊 Speak";
+      request.button.setAttribute("aria-label", "Speak this Marain result aloud in Welsh");
+      request.status.textContent = message || "";
     }
-
-    function speakWithResponsiveVoice(btn, text) {
-      responsiveVoice.speak(text, "Welsh Female", {
-        onend: function () { markSpeaking(btn, false); },
-        onerror: function () { markSpeaking(btn, false); }
-      });
-      markSpeaking(btn, true);
-    }
-
-    /* The ResponsiveVoice script loads asynchronously; wait for it
-       instead of falling back to the default voice on first click. */
-    var RV_WAIT_MS = 100, RV_MAX_ATTEMPTS = 50; /* up to ~5 s */
-    function speakWithResponsiveVoiceWhenReady(btn, text, attempt) {
-      if (typeof responsiveVoice !== "undefined") { speakWithResponsiveVoice(btn, text); return; }
-      if (attempt >= RV_MAX_ATTEMPTS) { speakWithLocalVoice(btn, text); return; }
-      setTimeout(function () { speakWithResponsiveVoiceWhenReady(btn, text, attempt + 1); }, RV_WAIT_MS);
-    }
-
-    function stopAll(btn) {
+    function stopAll() {
+      if (active) { finish(active, ""); }
       if ("speechSynthesis" in window) { speechSynthesis.cancel(); }
-      if (typeof responsiveVoice !== "undefined") { responsiveVoice.cancel(); }
-      document.querySelectorAll(".marain-speak-btn.speaking").forEach(function (b) {
-        b.classList.remove("speaking");
-        b.setAttribute("aria-pressed", "false");
-      });
+      if (window.responsiveVoice) { window.responsiveVoice.cancel(); }
+    }
+    function play(request, text, voice) {
+      function started() {
+        if (active !== request) { return; }
+        clearTimeout(request.timer);
+        markSpeaking(request.button, true);
+        request.button.setAttribute("aria-busy", "false");
+        request.status.textContent = "Speaking…";
+      }
+      function failed() {
+        if (active !== request) { return; }
+        finish(request, "Speech could not play. Please try again.");
+      }
+      if (voice) {
+        var utterance = new SpeechSynthesisUtterance(text);
+        request.utterance = utterance;
+        utterance.voice = voice;
+        utterance.lang = voice.lang;
+        utterance.rate = 0.9;
+        utterance.onstart = started;
+        utterance.onend = function () { finish(request, ""); };
+        utterance.onerror = failed;
+        try { speechSynthesis.speak(utterance); } catch (error) { failed(); }
+      } else {
+        ensureResponsiveVoice().then(function (rv) {
+          if (active !== request) { return; }
+          rv.speak(text, "Welsh Female", {
+            onstart: started,
+            onend: function () { finish(request, ""); },
+            onerror: failed
+          });
+        }).catch(failed);
+      }
     }
 
     function attachSpeakButton(box) {
@@ -117,30 +158,37 @@
       btn.className = "marain-speak-btn";
       btn.innerHTML = "<span aria-hidden=\"true\">&#x1F50A;</span> Speak";
       btn.setAttribute("aria-label", "Speak this Marain result aloud in Welsh");
+      btn.setAttribute("aria-pressed", "false");
+      btn.setAttribute("aria-busy", "false");
       box.parentNode.insertBefore(btn, box.nextSibling);
+      var status = document.createElement("span");
+      status.className = "marain-speak-status";
+      status.id = box.id + "-speech-status";
+      status.setAttribute("role", "status");
+      btn.setAttribute("aria-describedby", status.id);
+      btn.parentNode.insertBefore(status, btn.nextSibling);
 
       btn.addEventListener("click", function () {
-        /* Click again to stop */
-        if ("speechSynthesis" in window && speechSynthesis.speaking) {
-          stopAll(btn);
+        if (active && active.button === btn) {
+          stopAll();
           return;
         }
         var text = (box.textContent || "").replace(/\s+/g, " ").trim();
-        if (!text) { return; }
-
-        if ("speechSynthesis" in window && welshVoice()) {
-          speakWithLocalVoice(btn, text);
-        } else {
-          ensureResponsiveVoice();
-          if (typeof responsiveVoice !== "undefined") {
-            speakWithResponsiveVoice(btn, text);
-          } else if ("speechSynthesis" in window) {
-            speakWithResponsiveVoiceWhenReady(btn, text, 0);
-          } else {
-            markSpeaking(btn, false);
-            btn.title = "Speech is not supported in this browser";
-          }
-        }
+        if (!text) { status.textContent = "Generate a Marain result first."; return; }
+        stopAll();
+        var request = { button: btn, status: status };
+        active = request;
+        btn.textContent = "Stop";
+        btn.setAttribute("aria-label", "Stop speech");
+        btn.setAttribute("aria-busy", "true");
+        status.textContent = "Loading speech…";
+        request.timer = setTimeout(function () {
+          if (active !== request) { return; }
+          stopAll();
+          status.textContent = "Speech did not start. Please try again.";
+        }, 20000);
+        refreshVoices();
+        play(request, text, welshVoice());
       });
     }
 
