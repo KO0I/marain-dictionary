@@ -103,10 +103,17 @@
       .marain-tab-panel > #dictionary, .marain-tab-panel > #phrase-translator { margin-top:0; }
     `;
     document.head.append(style);
-    const linkedSection = document.getElementById(location.hash.slice(1));
-    const initialIndex = sandMarain && sandMarain.contains(linkedSection) ? tabNames.indexOf('Sand-Marain') : 0;
-    select(initialIndex, false);
+    select(0, false);
     root.prepend(list, ...panels);
+    if (sandMarain) {
+      const selectLinkedSpecimen = () => {
+        if (sandMarain.contains(document.getElementById(location.hash.slice(1)))) {
+          select(tabNames.indexOf('Sand-Marain'), false);
+        }
+      };
+      selectLinkedSpecimen();
+      window.addEventListener('hashchange', selectLinkedSpecimen);
+    }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
