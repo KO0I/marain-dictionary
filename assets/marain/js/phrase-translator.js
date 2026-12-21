@@ -21,6 +21,7 @@
     let out = '';
     for (let i = 0; i < roman.length;) {
       if (roman[i] === "'") { i++; continue; }
+      if (roman[i] === '-') { out += '-'; i++; continue; }
       const match = units.find(([r]) => roman.startsWith(r, i));
       if (!match) return null;
       out += match[1]; i += match[0].length;
@@ -29,6 +30,7 @@
   }
   // Only insert separators where concatenation would change the glyph sequence.
   function romanize(key) {
+    if (key.includes('-')) return key.split('-').map(romanize).join('-');
     // Irrealis suffix apostrophe is morphological, so it must survive romanization.
     // Suffix boundaries are stored in internal keys for romanisation only.
     for (const [suffix, spelling] of [['wolOga','woluga'],['wolOgE','wolugi'],['EnAGa','inaynga'],['EnAGE','inayngi'],['Ca','tcha'],['EnAG','inayng'],['wolOg','wolug']]) {
@@ -159,6 +161,18 @@
     if (key.includes(' ')) return; // Multiword lexemes are registered by gloss below where applicable.
     const isVerb = entry.pos === 'verb' || /^to\s/.test(entry.def.trim());
     const pos = own(pronouns, key) ? 'pronoun' : adjectives.has(key) ? 'adjective' : isVerb ? 'verb' : 'noun';
+    // A lexeme can have separate verb and noun meanings.
+    if (entry.verb_en && entry.noun_en) {
+      entry.verb_en.forEach(term => add(term, key, 'verb'));
+      entry.noun_en.forEach(term => {
+        add(term, key, 'noun');
+        if (/^[a-z]+$/.test(term)) {
+          const plural = /[^aeiou]y$/.test(term) ? term.slice(0,-1)+'ies' : /(?:s|x|z|ch|sh)$/.test(term) ? term+'es' : term+'s';
+          add(plural, key, 'noun');
+        }
+      });
+      return;
+    }
     const supplied = entry.en ? [].concat(entry.en) : [];
     const gloss = entry.gloss.replace(/\[[^\]]*\]/g, '').replace(/-/g, ' ');
     const definition = entry.def.replace(/\([^)]*\)/g, '').replace(/\[[^\]]*\]/g, '').trim();
