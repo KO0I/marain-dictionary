@@ -346,7 +346,10 @@ test('Poetry sections are absent from the Marain page; core language tools remai
   assert.ok(!css.includes('#poetry-workbench'));
   assert.ok(tabs.includes("if (names) tabNames.push('Names')"));
   assert.ok(tabs.includes("if (orbitals) tabNames.push('Orbitals & Habs')"));
-  assert.ok(tabs.includes("tabNames.push('Dictionary', 'Alphabet', 'Base conversion')"));
+  assert.ok(tabs.includes("tabNames.push('Dictionary', 'Alphabet')"));
+  assert.ok(tabs.includes("if (sandMarain) tabNames.push('Sand-Marain')"));
+  assert.ok(tabs.includes("tabNames.push('Base conversion')"));
+  assert.ok(page.includes('id="sand-marain"'));
   assert.ok(page.includes('phrase-translator.js'));
 });
 

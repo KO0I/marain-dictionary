@@ -9,6 +9,7 @@
     const words = root.querySelector('#english-to-marain');
     const names = root.querySelector('#culture-names');
     const orbitals = root.querySelector('#culture-orbitals');
+    const sandMarain = root.querySelector('#sand-marain');
     const orbitalOffset = orbitals ? 1 : 0;
     const namesOffset = names ? 1 : 0;
     // Leave the existing page usable if the expected sections are missing.
@@ -33,7 +34,9 @@
     const tabNames = ['Phrases'];
     if (names) tabNames.push('Names');
     if (orbitals) tabNames.push('Orbitals & Habs');
-    tabNames.push('Dictionary', 'Alphabet', 'Base conversion');
+    tabNames.push('Dictionary', 'Alphabet');
+    if (sandMarain) tabNames.push('Sand-Marain');
+    tabNames.push('Base conversion');
     tabNames.forEach((name, i) => {
       const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
       const tab = document.createElement('button');
@@ -69,7 +72,7 @@
       if (focus) tabs[index].focus();
     }
     // Panel order: Phrases, optional Names, optional Orbitals & Habs,
-    // Dictionary, Alphabet, Base conversion.
+    // Dictionary, Alphabet, optional Sand-Marain, Base conversion.
     panels[0].append(phrases);
     if (rules) panels[0].append(rules);
     if (names) panels[1].append(names);
@@ -85,7 +88,8 @@
       message.textContent = 'The symbol table could not be located on this page.';
       panels[2 + namesOffset + orbitalOffset].append(message);
     }
-    if (converter) panels[3 + namesOffset + orbitalOffset].append(converter);
+    if (sandMarain) panels[tabNames.indexOf('Sand-Marain')].append(sandMarain);
+    if (converter) panels[panels.length - 1].append(converter);
     const style = document.createElement('style');
     style.textContent = `
       .marain-tabs { display:flex; gap:.5rem; flex-wrap:wrap; margin:0 0 1rem; border-bottom:1px solid #595165; padding-bottom:.65rem; }
@@ -99,7 +103,9 @@
       .marain-tab-panel > #dictionary, .marain-tab-panel > #phrase-translator { margin-top:0; }
     `;
     document.head.append(style);
-    select(0, false);
+    const linkedSection = document.getElementById(location.hash.slice(1));
+    const initialIndex = sandMarain && sandMarain.contains(linkedSection) ? tabNames.indexOf('Sand-Marain') : 0;
+    select(initialIndex, false);
     root.prepend(list, ...panels);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
