@@ -411,3 +411,24 @@ test('deck and the other three transit words remain unchanged',()=>{
   }
   assert.equal(tr('deck').roman,'mag');
 });
+
+test('Akali vocabulary resolves by English term and round-trips through Marain', () => {
+  const terms = {
+    "ognAtwE": "political revolution",
+    "ognAtwEOprAhE": "revolutionary",
+    "HyspsjwonE": "oppression",
+    "HyspsjwonOprAhE": "oppressor",
+    "GykvemAHrAtE": "solidarity",
+    "bosmAHrAtE": "uprising",
+    "heTmuksiOprAhE": "martyr",
+    "muksijwewE": "mourning",
+    "gapwEtyafSpen": "sacrifice",
+    "kwemraklatSawE": "remembrance"
+  };
+  for (const [key, term] of Object.entries(terms)) {
+    assert.ok(api.lookup(term,'noun').some(e=>e.key===key), term);
+    assert.equal(api.encode(api.romanize(key)),key);
+  }
+  assert.ok(api.lookup('revolution','noun').some(e=>e.key==='ognAtwE'));
+  assert.match(scope.dict.ognAtwE.def,/orbit/);
+});
